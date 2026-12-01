@@ -1,0 +1,309 @@
+===============================================================
+ STRATEGY CODE SNAPSHOT — banknifty-backtest
+ Generated: 2026-07-23 11:48
+ Live files: ~/banknifty-backtest/strategies/
+===============================================================
+
+
+############################################################
+##  strategies/monthly_strangle.py
+############################################################
+
+"""BankNifty MONTHLY short strangle (your journalled strategy).
+
+Layout:
+  * Sell ATM+100 CE (OTM) + ATM-100 PE (OTM), 1 lot each.
+  * Entry 09:30 on the first trading day of the cycle. Hold to month-end.
+  * Exit: month-end (15:20, hard 15:28) OR 80% profit on the credit collected.
+
+The 4% loss FORK -- run this class twice to reproduce your journal's two columns:
+  * adjust=False  ("without adjustment"): at 4% loss -> SQUARE OFF (hard stop).
+  * adjust=True   ("with adjustment"):    at 4% loss -> BUY the ATM hedge on the
+      losing side (naked short -> spread), capping the loss instead of exiting.
+      Deeper loss (failsafe) -> BUY OTM2 on that side. And when the move REVERSES
+      back into profit, REMOVE the hedge (a long hedge left on bleeds theta),
+      so it can re-trigger cleanly if price rolls over again.
+
+Losing side = the side the index moved toward (spot > entry -> CE; else PE).
+
+Catastrophe SL (adjust fork only; the naked fork's stop IS the 4%):
+  * Rs.20,000 in Quantman was calibrated at platform qty 30 -> Rs.666.67 per
+    contract. Here it SCALES with the qty actually traded:
+        effective_sl = combined_sl * qty / sl_ref_qty
+    lot 15 -> 10k, lot 25 -> 16.7k, lot 30 -> 20k, lot 35 -> 23.3k.
+  * ORDERING: the effective SL must be LOOSER than the 4% trigger amount
+    (loss_trigger_pct * capital), else the catastrophe fires before any hedge
+    can -- pick initial_capital accordingly (e.g. ~1.5-2L per lot-15 strangle).
+
+CONFIRMED by user:
+  * "4% loss" = combined position MTM vs the CAPITAL USED (initial_capital).
+  * The (scaled) Rs.20k catastrophe SL exists for the very bad months (e.g.
+    Jun-2024 type moves) -- it sits BEHIND the hedge as the last line.
+
+Remaining defaults (change if ever needed):
+  * Fail-safe (OTM2) trigger = 8% (2x the 4%): failsafe_pct.
+  * Hedge removed when combined MTM returns to >= 0: remove_hedge_on_profit.
+  * 80% TP measured against the ORIGINAL credit collected at entry.
+  * Entry gated to a single cycle; multi-cycle over real data uses
+    calendar.monthly_cycles + one feed per cycle (engine.report.run_cycles).
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from engine import Context, Leg, MarketSnapshot, Strategy
+
+
+class MonthlyStrangle(Strategy):
+    name = "monthly_strangle"
+
+    def __init__(self, step: int = 100, otm1_strikes: int = 1, otm2_strikes: int = 2,
+                 entry_hm: tuple[int, int] = (9, 30),
+                 expiry_exit_hm: tuple[int, int] = (15, 20),
+                 force_exit_hm: tuple[int, int] = (15, 28),
+                 take_profit_frac: float = 0.80,
+                 loss_trigger_pct: float = 0.04,        # 4% of capital -> stop (naked) or hedge (adjust)
+                 failsafe_pct: float = 0.08,            # deeper loss -> OTM2 fail-safe hedge
+                 adjust: bool = True,                   # True = with-adjustment fork; False = 4% hard stop
+                 remove_hedge_on_profit: bool = True,
+                 combined_sl: Optional[float] = 20_000.0,   # catastrophe SL, calibrated in Quantman...
+                 sl_ref_qty: int = 30):                     # ...at qty 30 -> scales with actual qty
+        self.step = step
+        self.otm1 = otm1_strikes
+        self.otm2 = otm2_strikes
+        self.entry_hm = entry_hm
+        self.expiry_exit_hm = expiry_exit_hm
+        self.force_exit_hm = force_exit_hm
+        self.tp_frac = take_profit_frac
+        self.loss_trigger_pct = loss_trigger_pct
+        self.failsafe_pct = failsafe_pct
+        self.adjust = adjust
+        self.remove_hedge_on_profit = remove_hedge_on_profit
+        self.combined_sl = combined_sl
+        self.sl_ref_qty = sl_ref_qty
+        self._reset()
+
+    def _reset(self) -> None:
+        self.entered = False
+        self.done = False
+        self.entry_spot = 0.0
+        self.credit = 0.0
+        self.shorts: dict[str, Optional[Leg]] = {"CE": None, "PE": None}
+        self.hedge_level: dict[str, int] = {"CE": 0, "PE": 0}
+        self.hedge_legs: list[Leg] = []
+
+    # ------------------------------------------------------------------ entry
+    def _enter(self, ctx: Context, snap: MarketSnapshot) -> None:
+        atm = snap.atm(self.step)
+        qty = ctx.qty(1)
+        ce = ctx.portfolio.enter(snap, "CE", atm + self.otm1 * self.step, "SELL", qty, tag="short_ce")
+        pe = ctx.portfolio.enter(snap, "PE", atm - self.otm1 * self.step, "SELL", qty, tag="short_pe")
+        self.shorts = {"CE": ce, "PE": pe}
+        self.entry_spot = snap.spot
+        self.credit = sum(leg.entry_price * leg.qty for leg in (ce, pe) if leg)
+        self.entered = True
+
+    # ------------------------------------------------------------- adjustments
+    def _losing_side(self, snap: MarketSnapshot) -> str:
+        return "CE" if snap.spot >= self.entry_spot else "PE"
+
+    def _buy_hedge(self, ctx: Context, snap: MarketSnapshot, side: str, level: int) -> None:
+        atm = snap.atm(self.step)
+        strike = atm + (self.otm2 * self.step if side == "CE" else -self.otm2 * self.step) if level == 2 else atm
+        leg = ctx.portfolio.enter(snap, side, strike, "BUY", ctx.qty(1), tag=f"hedge_{side.lower()}{level}")
+        if leg is not None:
+            self.hedge_level[side] = level
+            self.hedge_legs.append(leg)
+
+    def _remove_hedges(self, ctx: Context, snap: MarketSnapshot) -> None:
+        for leg in list(self.hedge_legs):
+            if leg.is_open:
+                ctx.portfolio.exit(snap, leg)
+        self.hedge_legs.clear()
+        self.hedge_level = {"CE": 0, "PE": 0}
+
+    # ------------------------------------------------------------------- loop
+    def on_bar(self, ctx: Context, snap: MarketSnapshot) -> None:
+        if self.done:
+            return
+        hm = (snap.ts.hour, snap.ts.minute)
+
+        if not self.entered:
+            if hm >= self.entry_hm:                    # 09:30, first day of cycle
+                self._enter(ctx, snap)
+            return
+
+        # Month-end exit only (soft 15:20, hard 15:28). Held across the month otherwise.
+        if snap.dte() <= 0 and (hm >= self.expiry_exit_hm or hm >= self.force_exit_hm):
+            return self._close(ctx, snap)
+
+        pnl = ctx.portfolio.unrealized(snap)           # combined MTM of all open legs
+        capital = ctx.portfolio.initial_capital
+
+        # 80% take-profit.
+        if pnl >= self.tp_frac * self.credit:
+            return self._close(ctx, snap)
+
+        loss_frac = -pnl / capital if capital else 0.0
+
+        if not self.adjust:
+            # WITHOUT-adjustment fork: hard 4% stop -> square off.
+            if loss_frac >= self.loss_trigger_pct:
+                return self._close(ctx, snap)
+            return
+
+        # WITH-adjustment fork.
+        if self.combined_sl is not None:
+            eff_sl = self.combined_sl * ctx.qty(1) / self.sl_ref_qty   # Rs.20k @ qty30, scaled to actual qty
+            if pnl <= -eff_sl:
+                return self._close(ctx, snap)          # catastrophe backstop
+
+        if self.remove_hedge_on_profit and self.hedge_legs and pnl >= 0.0:
+            self._remove_hedges(ctx, snap)             # back in profit -> drop the theta-bleeding hedge
+
+        side = self._losing_side(snap)
+        if self.hedge_level[side] == 0 and loss_frac >= self.loss_trigger_pct:
+            self._buy_hedge(ctx, snap, side, 1)        # 4% loss -> ATM hedge = spread
+        elif self.hedge_level[side] == 1 and loss_frac >= self.failsafe_pct:
+            self._buy_hedge(ctx, snap, side, 2)        # deeper loss -> OTM2 fail-safe
+
+    def _close(self, ctx: Context, snap: MarketSnapshot) -> None:
+        ctx.portfolio.exit_all(snap)
+        self.shorts = {"CE": None, "PE": None}
+        self.hedge_legs.clear()
+        self.done = True
+
+
+############################################################
+##  strategies/nifty_0dte.py
+############################################################
+
+"""NIFTY 0-DTE short strangle (Quantman screenshot A).
+
+Spec:
+  * Universe NIFTY; trade ONLY on expiry day (Days To Expire == 0).
+  * Entry 09:19: sell 1 lot CE + 1 lot PE, each at the strike nearest ~Rs.100
+    premium (snap.nearest_by_premium).
+  * 50% StopLoss per leg (exit when premium >= 150% of entry). Legs independent.
+  * Re-Entry 1 per leg (NON-directional -> 1 re-entry). On SL, that leg re-enters
+    IMMEDIATELY by re-applying its rule (re-pick the strike nearest ~Rs.100 at
+    that moment) -- not the same strike, no wait for the 09:19 gate.
+  * Exit all at 15:20.
+
+Only data required: intraday option minute premiums.
+This rule set is SCREENSHOT-scoped; it does not apply to the monthly strangle.
+"""
+
+from __future__ import annotations
+
+from engine import Context, Leg, MarketSnapshot, Strategy
+
+SIDES = ("CE", "PE")
+
+
+class Nifty0DTE(Strategy):
+    name = "nifty_0dte"
+
+    def __init__(self, target_premium: float = 100.0, sl_pct: float = 0.5,
+                 max_reentries: int = 1, entry_hm: tuple[int, int] = (9, 19),
+                 exit_hm: tuple[int, int] = (15, 20)):
+        self.target_premium = target_premium
+        self.sl_pct = sl_pct
+        self.max_reentries = max_reentries
+        self.entry_hm = entry_hm
+        self.exit_hm = exit_hm
+        self._reset_day(None)
+
+    # --- per-day state (0-DTE runs one expiry day at a time) ------------------
+    def _reset_day(self, day) -> None:
+        self.day = day
+        self.entered = False
+        self.done = False
+        self.legs: dict[str, Leg | None] = {"CE": None, "PE": None}
+        self.entries_used = {"CE": 0, "PE": 0}   # counts the original + re-entries
+
+    def _sell(self, ctx: Context, snap: MarketSnapshot, ot: str) -> None:
+        strike = snap.nearest_by_premium(ot, self.target_premium)
+        if strike is None:
+            return
+        leg = ctx.portfolio.enter(snap, ot, strike, "SELL", ctx.qty(1),
+                                   tag=f"short_{ot.lower()}#{self.entries_used[ot]}")
+        if leg is not None:
+            self.legs[ot] = leg
+            self.entries_used[ot] += 1
+
+    # --- main loop ------------------------------------------------------------
+    def on_bar(self, ctx: Context, snap: MarketSnapshot) -> None:
+        if snap.ts.date() != self.day:
+            self._reset_day(snap.ts.date())
+
+        if snap.dte() != 0 or self.done:          # only trade on expiry day
+            return
+
+        hm = (snap.ts.hour, snap.ts.minute)
+
+        # Hard exit for the day.
+        if hm >= self.exit_hm:
+            ctx.portfolio.exit_all(snap)
+            self.legs = {"CE": None, "PE": None}
+            self.done = True
+            return
+
+        # Entry (once), at/after 09:19.
+        if not self.entered:
+            if hm >= self.entry_hm:
+                for ot in SIDES:
+                    self._sell(ctx, snap, ot)
+                self.entered = True
+            return
+
+        # Per-leg 50% stop, with one immediate re-entry.
+        for ot in SIDES:
+            leg = self.legs[ot]
+            if leg is None or not leg.is_open:
+                continue
+            p = snap.price(leg.opt_type, leg.strike)
+            if p is not None and p >= leg.entry_price * (1 + self.sl_pct):
+                ctx.portfolio.exit(snap, leg)
+                self.legs[ot] = None
+                if self.entries_used[ot] <= self.max_reentries:   # budget: 1 original + N re-entries
+                    self._sell(ctx, snap, ot)
+
+
+############################################################
+##  strategies/sensex_premium.py
+############################################################
+
+"""STUB -- SENSEX premium-technical strategy (Quantman screenshot B).
+
+Spec (INCOMPLETE -- screenshot was cut off):
+  * Universe BFO:SENSEX. Basket = Buy ATM CE (1 lot), built 09:18; indicators
+    (VWAP, SuperTrend 10x2, Pivot Points, RSI14, Previous Candle) computed on
+    that CE's COMBINED PREMIUM 5-min series.
+  * Case 1 entry: premium below VWAP AND below SuperTrend AND below Pivot S1
+    AND RSI < 45 AND below previous candle's low.
+
+MISSING (need from you before coding):
+  * What is actually traded on entry (buy the ATM CE? sell? one leg or two?).
+  * Exit rules, per-leg SL/target.
+  * DTE / time-window filter; any hard square-off time.
+  * Whether there is a Case 2 (mirror on the PE side).
+
+RE-ENTRY: directional strategy => max 3 re-entries (re-apply original selection
+rule on SL). Only data required: intraday option minute premiums.
+
+This one also needs 5-min indicator plumbing (VWAP/SuperTrend/Pivots/RSI on the
+premium series) -- a small indicators module to add alongside the engine.
+"""
+
+from __future__ import annotations
+
+from engine import Context, MarketSnapshot, Strategy
+
+
+class SensexPremium(Strategy):
+    name = "sensex_premium"
+
+    def on_bar(self, ctx: Context, snap: MarketSnapshot) -> None:
+        raise NotImplementedError("Spec incomplete -- see module docstring.")

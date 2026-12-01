@@ -1,0 +1,36 @@
+[skip] 01: out/cache/BANKNIFTY_2025-01-30.jsonl.gz exists (expiry 2025-01-30, Thu)
+[warn] cycle 02: expiry NOT detected, skipping
+[warn] cycle 03: expiry NOT detected, skipping
+[warn] cycle 04: expiry NOT detected, skipping
+[skip] 05: out/cache/BANKNIFTY_2025-05-29.jsonl.gz exists (expiry 2025-05-29, Thu)
+[fetch] 06: expiry 2025-06-26 (Thu) ...
+        cached 7120 snapshots -> out/cache/BANKNIFTY_2025-06-26.jsonl.gz
+[fetch] 07: expiry 2025-07-31 (Thu) ...
+        cached 8594 snapshots -> out/cache/BANKNIFTY_2025-07-31.jsonl.gz
+[fetch] 08: expiry 2025-08-28 (Thu) ...
+        cached 6750 snapshots -> out/cache/BANKNIFTY_2025-08-28.jsonl.gz
+[fetch] 09: expiry 2025-09-30 (Tue) ...
+        cached 8248 snapshots -> out/cache/BANKNIFTY_2025-09-30.jsonl.gz
+[fetch] 10: expiry 2025-10-28 (Tue) ...
+        cached 6480 snapshots -> out/cache/BANKNIFTY_2025-10-28.jsonl.gz
+[fetch] 11: expiry 2025-11-25 (Tue) ...
+        cached 5999 snapshots -> out/cache/BANKNIFTY_2025-11-25.jsonl.gz
+[fetch] 12: expiry 2025-12-30 (Tue) ...
+        cached 7875 snapshots -> out/cache/BANKNIFTY_2025-12-30.jsonl.gz
+wrote out/expiries_2025.json (9 cycles)
+[skip] 01: out/cache/BANKNIFTY_2025-01-30.jsonl.gz exists (expiry 2025-01-30, Thu)
+[fetch] 02: expiry 2025-02-27 (Thu) ...
+        cached 7129 snapshots -> out/cache/BANKNIFTY_2025-02-27.jsonl.gz
+[fetch] 03: expiry 2025-03-27 (Thu) ...
+        cached 6752 snapshots -> out/cache/BANKNIFTY_2025-03-27.jsonl.gz
+[fetch] 04: expiry 2025-04-24 (Thu) ...
+        cached 5627 snapshots -> out/cache/BANKNIFTY_2025-04-24.jsonl.gz
+[skip] 05: out/cache/BANKNIFTY_2025-05-29.jsonl.gz exists (expiry 2025-05-29, Thu)
+[skip] 06: out/cache/BANKNIFTY_2025-06-26.jsonl.gz exists (expiry 2025-06-26, Thu)
+[skip] 07: out/cache/BANKNIFTY_2025-07-31.jsonl.gz exists (expiry 2025-07-31, Thu)
+[skip] 08: out/cache/BANKNIFTY_2025-08-28.jsonl.gz exists (expiry 2025-08-28, Thu)
+[skip] 09: out/cache/BANKNIFTY_2025-09-30.jsonl.gz exists (expiry 2025-09-30, Tue)
+[skip] 10: out/cache/BANKNIFTY_2025-10-28.jsonl.gz exists (expiry 2025-10-28, Tue)
+[skip] 11: out/cache/BANKNIFTY_2025-11-25.jsonl.gz exists (expiry 2025-11-25, Tue)
+[skip] 12: out/cache/BANKNIFTY_2025-12-30.jsonl.gz exists (expiry 2025-12-30, Tue)
+wrote out/expiries_2025.json (12 cycles)

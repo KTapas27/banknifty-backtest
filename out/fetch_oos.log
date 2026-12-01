@@ -1,0 +1,95 @@
+[fetch] 01: expiry 2023-01-25 (Wed) ...
+        cached 6569 snapshots -> out/cache/BANKNIFTY_2023-01-25.jsonl.gz
+[fetch] 02: expiry 2023-02-23 (Thu) ...
+        cached 6301 snapshots -> out/cache/BANKNIFTY_2023-02-23.jsonl.gz
+[fetch] 03: expiry 2023-03-29 (Wed) ...
+        cached 7347 snapshots -> out/cache/BANKNIFTY_2023-03-29.jsonl.gz
+[fetch] 04: expiry 2023-04-27 (Thu) ...
+        cached 5961 snapshots -> out/cache/BANKNIFTY_2023-04-27.jsonl.gz
+[fetch] 05: expiry 2023-05-25 (Thu) ...
+        cached 6708 snapshots -> out/cache/BANKNIFTY_2023-05-25.jsonl.gz
+[fetch] 06: expiry 2023-06-28 (Wed) ...
+        cached 7330 snapshots -> out/cache/BANKNIFTY_2023-06-28.jsonl.gz
+[fetch] 07: expiry 2023-07-27 (Thu) ...
+        cached 7108 snapshots -> out/cache/BANKNIFTY_2023-07-27.jsonl.gz
+[fetch] 08: expiry 2023-08-31 (Thu) ...
+        cached 8188 snapshots -> out/cache/BANKNIFTY_2023-08-31.jsonl.gz
+[fetch] 09: expiry 2023-09-28 (Thu) ...
+        cached 7111 snapshots -> out/cache/BANKNIFTY_2023-09-28.jsonl.gz
+[fetch] 10: expiry 2023-10-26 (Thu) ...
+        cached 6320 snapshots -> out/cache/BANKNIFTY_2023-10-26.jsonl.gz
+[fetch] 11: expiry 2023-11-30 (Thu) ...
+        cached 7504 snapshots -> out/cache/BANKNIFTY_2023-11-30.jsonl.gz
+[fetch] 12: expiry 2023-12-28 (Thu) ...
+        cached 7102 snapshots -> out/cache/BANKNIFTY_2023-12-28.jsonl.gz
+wrote out/expiries_2023.json (12 cycles)
+[fetch] 01: expiry 2025-01-30 (Thu) ...
+        cached 8252 snapshots -> out/cache/BANKNIFTY_2025-01-30.jsonl.gz
+[warn] cycle 02: expiry NOT detected, skipping
+[warn] cycle 03: expiry NOT detected, skipping
+[warn] cycle 04: expiry NOT detected, skipping
+[fetch] 05: expiry 2025-05-29 (Thu) ...
+        cached 7497 snapshots -> out/cache/BANKNIFTY_2025-05-29.jsonl.gz
+[fetch] 06: expiry 2025-06-26 (Thu) ...
+Traceback (most recent call last):
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 779, in _error_catcher
+    yield
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 1251, in read_chunked
+    chunk = self._handle_chunk(amt)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 1188, in _handle_chunk
+    value = self._fp._safe_read(amt)  # type: ignore[union-attr]
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/http/client.py", line 625, in _safe_read
+    chunk = self.fp.read(min(amt, MAXAMOUNT))
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/socket.py", line 704, in readinto
+    return self._sock.recv_into(b)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/ssl.py", line 1241, in recv_into
+    return self.read(nbytes, buffer)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/ssl.py", line 1099, in read
+    return self._sslobj.read(len, buffer)
+ConnectionResetError: [Errno 54] Connection reset by peer
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/models.py", line 820, in generate
+    yield from self.raw.stream(chunk_size, decode_content=True)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 1088, in stream
+    yield from self.read_chunked(amt, decode_content=decode_content)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 1277, in read_chunked
+    self._original_response.close()
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/contextlib.py", line 137, in __exit__
+    self.gen.throw(typ, value, traceback)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/urllib3/response.py", line 806, in _error_catcher
+    raise ProtocolError(f"Connection broken: {e!r}", e) from e
+urllib3.exceptions.ProtocolError: ("Connection broken: ConnectionResetError(54, 'Connection reset by peer')", ConnectionResetError(54, 'Connection reset by peer'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/ktapas/banknifty-backtest/fetch_year.py", line 73, in <module>
+    main()
+  File "/Users/ktapas/banknifty-backtest/fetch_year.py", line 66, in main
+    n = save_snapshots(feed, out)
+  File "/Users/ktapas/banknifty-backtest/engine/cache.py", line 27, in save_snapshots
+    for s in snaps:
+  File "/Users/ktapas/banknifty-backtest/engine/dhan.py", line 153, in __iter__
+    self._snaps = self._load()
+  File "/Users/ktapas/banknifty-backtest/engine/dhan.py", line 127, in _load
+    d = self.client.rolling_option(sec, self.expiry_flag, self.expiry_code,
+  File "/Users/ktapas/banknifty-backtest/engine/dhan.py", line 83, in rolling_option
+    data = self._post(_ROLLING, body).get("data", {})
+  File "/Users/ktapas/banknifty-backtest/engine/dhan.py", line 66, in _post
+    r = requests.post(url, headers=headers, json=body, timeout=60)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/api.py", line 115, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/api.py", line 59, in request
+    return session.request(method=method, url=url, **kwargs)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/sessions.py", line 746, in send
+    r.content
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/models.py", line 902, in content
+    self._content = b"".join(self.iter_content(CONTENT_CHUNK_SIZE)) or b""
+  File "/Users/ktapas/.pyenv/versions/3.9.7/lib/python3.9/site-packages/requests/models.py", line 822, in generate
+    raise ChunkedEncodingError(e)
+requests.exceptions.ChunkedEncodingError: ("Connection broken: ConnectionResetError(54, 'Connection reset by peer')", ConnectionResetError(54, 'Connection reset by peer'))
